@@ -1,17 +1,22 @@
 export function decode(buffer, encoding = 'auto') {
   const bytes = new Uint8Array(buffer);
-  if (encoding === 'auto') {
+  const automatic = encoding === 'auto';
+  if (automatic) {
     if (bytes[0] === 255 && bytes[1] === 254) encoding = 'utf-16le';
     else if (bytes[0] === 254 && bytes[1] === 255) encoding = 'utf-16be';
-    else {
-      try {
-        return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), encoding: 'UTF-8' };
-      } catch {
-        encoding = 'windows-1256';
-      }
-    }
+    else encoding = 'utf-8';
   }
-  return { text: new TextDecoder(encoding, { fatal: true }).decode(bytes), encoding };
+  let text;
+  try {
+    text = new TextDecoder(encoding, { fatal: true }).decode(bytes);
+  } catch (error) {
+    if (!automatic || encoding !== 'utf-8') throw error;
+    throw new Error('تعذّر تحديد الترميز تلقائيًا. اختر ترميز الملف يدويًا، مثل Windows-1256 أو UTF-16.');
+  }
+  if (automatic && encoding === 'utf-8' && /[\x00-\x08\x0B\x0C\x0E-\x1F]/.test(text)) {
+    throw new Error('قد يكون الملف UTF-16 من دون علامة ترميز. اختر UTF-16 LE أو UTF-16 BE وراجع المعاينة.');
+  }
+  return { text, encoding: encoding === 'utf-8' ? 'UTF-8' : encoding };
 }
 
 export function parse(text, delimiter, limit = Infinity) {
@@ -50,19 +55,39 @@ export function parse(text, delimiter, limit = Infinity) {
 }
 
 export function detectDelimiter(text) {
-  let best = ',', score = 0;
+  const candidates = [];
+  let hasSeparator = false;
   for (const delimiter of [',', ';', '\t', '|']) {
     try {
       const rows = parse(text, delimiter, 24).filter(row => row.some(Boolean));
-      if (!rows.length || rows[0].length < 2) continue;
-      const matching = rows.filter(row => row.length === rows[0].length).length;
-      const candidate = (matching / rows.length) * 1000 + Math.min(rows[0].length, 100);
-      if (candidate > score) { best = delimiter; score = candidate; }
+      if (!rows.some(row => row.length > 1)) continue;
+      hasSeparator = true;
+      if (rows.length > 1 && rows.every(row => row.length === rows[0].length)) {
+        candidates.push(delimiter);
+      }
     } catch {
       // Another delimiter may correctly parse quoted fields.
     }
   }
-  return best;
+  if (candidates.length === 1) return candidates[0];
+  return candidates.length || hasSeparator ? null : ',';
+}
+
+const cp1252 = new TextDecoder('windows-1252');
+const continuationBytes = new Map();
+for (let byte = 0x80; byte <= 0xbf; byte++) {
+  continuationBytes.set(cp1252.decode(Uint8Array.of(byte)), byte);
+  continuationBytes.set(String.fromCharCode(byte), byte);
+}
+const utf8 = new TextDecoder('utf-8', { fatal: true });
+
+export function repairArabicMojibake(text) {
+  return text.replace(/[ØÙÚÛ]([^ØÙÚÛ\n\r])/gu, (pair, trailing) => {
+    const byte = continuationBytes.get(trailing);
+    if (byte === undefined) return pair;
+    const decoded = utf8.decode(Uint8Array.of(pair.charCodeAt(0), byte));
+    return /\p{Script=Arabic}/u.test(decoded) ? decoded : pair;
+  });
 }
 
 export function serialize(rows, delimiter = ',', protect = true) {

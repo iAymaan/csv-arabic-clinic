@@ -12,9 +12,11 @@ Repair Arabic CSV encoding and export an Excel-friendly UTF-8 file directly in y
 2. Check the preview and adjust the source encoding or column delimiter if needed.
 3. Download the UTF-8 CSV with a byte-order mark. If Excel opens the entire row in one column, use **Data → From Text/CSV** and select the matching delimiter.
 
-Encoding detection tries Unicode first and falls back to Windows-1256. For other legacy encodings, choose the correct option manually. The formula-protection option is on by default and prefixes potential formulas with an apostrophe to export them as text. Disable it only when you intend to preserve the original cell values and trust the file.
+Automatic detection accepts valid UTF-8 and UTF-16 with a byte-order mark. For ambiguous inputs, select the source encoding or delimiter manually and review the preview before exporting. This includes legacy encodings such as Windows-1256 and UTF-16 without a byte-order mark.
 
-File contents are processed locally in the browser. The app has no server-side processing or third-party scripts. Detection cannot recover characters already replaced by question marks in the source file.
+The optional Arabic text repair handles recoverable sequences such as `Ø§Ù…` created when UTF-8 Arabic bytes were misread as Windows-1252 or Latin-1. Review the preview before exporting. Characters previously replaced with question marks or replacement characters cannot be recovered.
+
+The formula-protection option is on by default and prefixes potential formulas with an apostrophe to export them as text. Disable it only when you intend to preserve the original cell values and trust the file. File contents are processed locally in the browser. The app has no server-side processing or third-party scripts.
 
 ## بالعربي
 
